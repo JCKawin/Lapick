@@ -3,28 +3,10 @@ import { Button } from "./button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import {
-  gpuIntensiveGames,
-  esportsTitles,
-  visualEffects2D,
-  visualEffects3D,
-  gameDevelopment,
-  renderingEngine,
-  softwareDevelopment,
-  dataScience,
-  cybersecurity,
-  cadEngineering,
-  videoEditing,
-  audioProduction,
-  vtubingStreaming,
-  vtuberModelCreation,
-  writingPublishing,
-  virtualization,
-  financeTrading,
-} from "./gameData";
+import { catalogGroups } from "./gameData";
 
 // Game Selection Component
-export const GameSelection = ({ selectedGames, selectedGameData, onGameToggle, onNext, onBack }) => {
+export const GameSelection = ({ mode = "intermediate", selectedGames, selectedGameData, onGameToggle, onNext, onBack }) => {
   const getRequirementColor = (requirement) => {
     if (!requirement) return "";
     if (requirement.includes("RTX 4060 8GB")) return "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300";
@@ -34,7 +16,11 @@ export const GameSelection = ({ selectedGames, selectedGameData, onGameToggle, o
     return "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300";
   };
 
-  const transformSoftware = (softwareArray) => softwareArray.map(name => ({ name }));
+  const groups = catalogGroups().filter((group) => {
+    if (mode === "newbie") return group.kind === "game";
+    if (mode === "pro") return group.kind === "software";
+    return true;
+  });
 
   const renderGameCards = (games, title) => (
     <div className="mb-8">
@@ -77,29 +63,11 @@ export const GameSelection = ({ selectedGames, selectedGameData, onGameToggle, o
     </div>
   );
 
-  const softwareSections = {
-    "Visual Effects": {
-      "2D Design": visualEffects2D,
-      "3D Design": visualEffects3D,
-    },
-    "Game Development": {
-      "Game Development": gameDevelopment,
-      "Rendering Engine": renderingEngine,
-    },
-    "Software Categories (Additional)": {
-      "Software Development": softwareDevelopment,
-      "Data Science / Machine Learning": dataScience,
-      "Cybersecurity / Pentesting": cybersecurity,
-      "CAD / Engineering / Simulation": cadEngineering,
-      "Video Editing / Motion Graphics": videoEditing,
-      "Audio / Music Production": audioProduction,
-      "VTubing / Streaming / Face Tracking": vtubingStreaming,
-      "VTuber Model Creation / Avatar Rigging": vtuberModelCreation,
-      "Writing / Publishing / Research": writingPublishing,
-      "Virtualization / VMs": virtualization,
-      "Finance / Trading": financeTrading,
-    }
-  };
+  const heading = mode === "pro"
+    ? "Choose your software"
+    : mode === "newbie"
+      ? "Choose your games"
+      : "Choose your games and software";
 
   return (
     <div className="fixed inset-0 z-[100] bg-white dark:bg-black overflow-y-auto">
@@ -119,10 +87,10 @@ export const GameSelection = ({ selectedGames, selectedGameData, onGameToggle, o
           
           <div className="text-center">
             <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
-              Choose Your Games & Software
+              {heading}
             </h2>
             <p className="text-gray-600 dark:text-gray-400">
-              Select the games and software you want to use. We'll recommend the best hardware for your selection.
+              Select what you want to run. The next step turns that list into a CPU, RAM, storage, GPU, and a price range.
             </p>
             <p className="text-sm text-gray-500 dark:text-gray-500 mt-2">
               Selected: {selectedGames.length} items
@@ -152,18 +120,10 @@ export const GameSelection = ({ selectedGames, selectedGameData, onGameToggle, o
           </div>
         )}
 
-        {renderGameCards(gpuIntensiveGames, "GPU Intensive Games")}
-        {renderGameCards(esportsTitles, "Esports Titles")}
-
-        {Object.entries(softwareSections).map(([sectionTitle, subsections]) => (
-          <div key={sectionTitle}>
-            <h2 className="text-2xl font-bold mt-12 mb-6 text-gray-900 dark:text-white">{sectionTitle}</h2>
-            {Object.entries(subsections).map(([subsectionTitle, softwareList]) => (
-              <React.Fragment key={subsectionTitle}>
-                {renderGameCards(transformSoftware(softwareList), subsectionTitle)}
-              </React.Fragment>
-            ))}
-          </div>
+        {groups.map((group) => (
+          <React.Fragment key={group.title}>
+            {renderGameCards(group.items, group.title)}
+          </React.Fragment>
         ))}
 
         <div className="fixed bottom-6 right-6">

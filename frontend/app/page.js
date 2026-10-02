@@ -2,7 +2,6 @@
 import { ThreeDMarquee } from "@/components/ui/3d-marquee";
 import { ComboBoxResponsive } from "@/components/ui/combobox";
 import React, { useState, useEffect } from "react"; 
-import Pro from "@/components/ui/pro";
 import Newbie from "@/components/ui/new";
 
 const initialImages = [
@@ -71,12 +70,8 @@ export default function Home() {
   };
 
   if (status) {
-    if (status.value === "pro") {
-      return <Newbie />;
-    }
-    else {
-      return <Newbie />;
-    }
+    const mode = status.value === "pro" ? "pro" : status.value === "int" ? "intermediate" : "newbie";
+    return <Newbie mode={mode} />;
   }
 
   return (
@@ -106,7 +101,7 @@ export default function Home() {
         {/*    This is the safest way to prevent any mismatch. */}
         {isMounted && (
           <ThreeDMarquee
-            className="pointer-events-none absolute inset-o h-full w-full"
+            className="pointer-events-none absolute inset-0 h-full w-full"
             images={images}
           />
         )}

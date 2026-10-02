@@ -372,3 +372,47 @@ export const financeTrading = [
   "Bloomberg Terminal",
   "Excel (advanced use)",
 ];
+
+const asItems = (names) => names.map((name) => ({ name }));
+
+/** Every picker group. `kind` decides which skill level sees it. */
+export function catalogGroups() {
+  return [
+    { title: "GPU Intensive Games", kind: "game", items: gpuIntensiveGames },
+    { title: "Esports Titles", kind: "game", items: esportsTitles },
+    { title: "2D Design", kind: "software", items: asItems(visualEffects2D) },
+    { title: "3D Design", kind: "software", items: asItems(visualEffects3D) },
+    { title: "Game Development", kind: "software", items: asItems(gameDevelopment) },
+    { title: "Rendering Engine", kind: "software", items: asItems(renderingEngine) },
+    { title: "Software Development", kind: "software", items: asItems(softwareDevelopment) },
+    { title: "Data Science / Machine Learning", kind: "software", items: asItems(dataScience) },
+    { title: "Cybersecurity / Pentesting", kind: "software", items: asItems(cybersecurity) },
+    { title: "CAD / Engineering / Simulation", kind: "software", items: asItems(cadEngineering) },
+    { title: "Video Editing / Motion Graphics", kind: "software", items: asItems(videoEditing) },
+    { title: "Audio / Music Production", kind: "software", items: asItems(audioProduction) },
+    { title: "VTubing / Streaming / Face Tracking", kind: "software", items: asItems(vtubingStreaming) },
+    { title: "VTuber Model Creation / Avatar Rigging", kind: "software", items: asItems(vtuberModelCreation) },
+    { title: "Writing / Publishing / Research", kind: "software", items: asItems(writingPublishing) },
+    { title: "Virtualization / VMs", kind: "software", items: asItems(virtualization) },
+    { title: "Finance / Trading", kind: "software", items: asItems(financeTrading) },
+  ];
+}
+
+/** Resolve a card id (`${title}-${index}`) back to the catalog row. */
+export function lookupSelection(id) {
+  const splitAt = String(id).lastIndexOf("-");
+  if (splitAt <= 0) return null;
+  const title = id.slice(0, splitAt);
+  const index = Number(id.slice(splitAt + 1));
+  if (!Number.isInteger(index)) return null;
+  const group = catalogGroups().find((entry) => entry.title === title);
+  const item = group?.items[index];
+  if (!item) return null;
+  return {
+    name: item.name,
+    requirement: item.requirement || "",
+    category: title,
+    kind: group.kind,
+    id,
+  };
+}

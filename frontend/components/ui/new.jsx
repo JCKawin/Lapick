@@ -3,11 +3,7 @@ import React, { useState } from "react";
 import { MultiStepLoader as Loader } from "../ui/multi-step-loader";
 import { Button } from "./button";
 import { GameSelection } from "./GameSelection";
-import { 
-  gpuIntensiveGames, 
-  esportsTitles, 
-  CloseIcon 
-} from "./gameData";
+import { CloseIcon, lookupSelection } from "./gameData";
 
 // Import instructor and openai
 import Instructor from "@instructor-ai/instructor";
@@ -44,20 +40,68 @@ const LaptopRecommendationSchema = z.object({
   estimated_price_range: z.string().describe("Estimated price range for laptops with these specifications")
 });
 
-// Initialize OpenAI client
-const openai = new OpenAI({
-    baseURL: "https://api.groq.com/openai/v1",
-    apiKey: process.env.NEXT_PUBLIC_OPENAI_API_KEY || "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", // Use fallback if not available
-    dangerouslyAllowBrowser: true // Only for client-side usage in development
-});
+const HEAVY_WORK = /blender|houdini|maya|unreal|cinema|davinci|premiere|after effects|ansys|solidworks|zbrush|redshift|arnold|v-ray|cycles|3ds max/i;
+const ML_WORK = /tensorflow|pytorch|jupyter|matlab/i;
 
-// Initialize Instructor
-const client = Instructor({
-  client: openai,
-  mode: "FUNCTIONS"
-});
+const SPEC_TIERS = [
+  {
+    id: "high",
+    cpu: { model: "AMD Ryzen 9 8945HS", generation: "Ryzen 8000", cores: 8, base_clock: "4.0 GHz" },
+    ram: { capacity: "32GB", type: "DDR5", speed: "5600MHz" },
+    storage: { type: "NVMe SSD", capacity: "1TB", interface: "PCIe 4.0" },
+    gpu: { model: "RTX 4060 Laptop", vram: "8GB", performance_tier: "High-end" },
+    estimated_price_range: "₹1,40,000 – ₹1,80,000",
+  },
+  {
+    id: "mid",
+    cpu: { model: "AMD Ryzen 7 7840HS", generation: "Ryzen 7000", cores: 8, base_clock: "3.8 GHz" },
+    ram: { capacity: "16GB", type: "DDR5", speed: "5200MHz" },
+    storage: { type: "NVMe SSD", capacity: "1TB", interface: "PCIe 4.0" },
+    gpu: { model: "RTX 4050 Laptop", vram: "6GB", performance_tier: "Upper mid-range" },
+    estimated_price_range: "₹95,000 – ₹1,30,000",
+  },
+  {
+    id: "entry",
+    cpu: { model: "AMD Ryzen 5 7535HS", generation: "Ryzen 7000", cores: 6, base_clock: "3.3 GHz" },
+    ram: { capacity: "16GB", type: "DDR5", speed: "4800MHz" },
+    storage: { type: "NVMe SSD", capacity: "512GB", interface: "PCIe 4.0" },
+    gpu: { model: "RTX 3050 Laptop", vram: "4GB", performance_tier: "Entry gaming" },
+    estimated_price_range: "₹65,000 – ₹90,000",
+  },
+  {
+    id: "light",
+    cpu: { model: "AMD Ryzen 5 7530U", generation: "Ryzen 7000", cores: 6, base_clock: "2.0 GHz" },
+    ram: { capacity: "16GB", type: "DDR4", speed: "3200MHz" },
+    storage: { type: "NVMe SSD", capacity: "512GB", interface: "PCIe 3.0" },
+    gpu: { model: "Radeon 680M", vram: "Shared", performance_tier: "Integrated" },
+    estimated_price_range: "₹45,000 – ₹65,000",
+  },
+];
 
-export default function Newbie() {
+function tierFromSelection(items) {
+  const blob = items.map((item) => `${item.name} ${item.requirement || ""}`).join(" | ");
+  const requirement = items.map((item) => item.requirement || "").join(" ");
+  if (/4060|4080|4090/.test(requirement) || HEAVY_WORK.test(blob)) return SPEC_TIERS[0];
+  if (/4050|4070/.test(requirement) || ML_WORK.test(blob)) return SPEC_TIERS[1];
+  if (/3050|3060/.test(requirement)) return SPEC_TIERS[2];
+  if (/2050|1650|iGPU/i.test(requirement) || items.every((item) => item.kind === "software")) {
+    return /2050|1650/.test(requirement) ? SPEC_TIERS[2] : SPEC_TIERS[3];
+  }
+  return SPEC_TIERS[2];
+}
+
+function localRecommendation(items) {
+  const spec = tierFromSelection(items);
+  const names = items.map((item) => item.name).filter(Boolean);
+  const listed = names.length ? names.join(", ") : "the titles you picked";
+  return {
+    ...spec,
+    explanation: `Sized for ${listed}. The GPU tier follows the heaviest title in that list, with enough RAM and SSD space to keep a few of those apps open together.`,
+    source: "local",
+  };
+}
+
+export default function Newbie({ mode = "newbie" }) {
   const [loading, setLoading] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
   const [showGameSelection, setShowGameSelection] = useState(false);
@@ -111,85 +155,61 @@ export default function Newbie() {
   ];
 
   React.useEffect(() => {
-    console.log(selectedGames)
-  }, [selectedGames]);
-
-  React.useEffect(() => {
-    const data = selectedGames.map(gameId => {
-      const [category, index] = gameId.split('-');
-      const gameIndex = parseInt(index);
-      let gameSource;
-      if (category === "GPU Intensive Games") {
-        gameSource = gpuIntensiveGames;
-      } else {
-        gameSource = esportsTitles;
-      }
-      const game = gameSource[gameIndex];
-      return { ...game, category, id: gameId };
-    });
-    setSelectedGameData(data);
+    setSelectedGameData(
+      selectedGames.map((id) => lookupSelection(id)).filter(Boolean)
+    );
   }, [selectedGames]);
 
   const generateLaptopRecommendation = async () => {
-    console.log("🚀 Starting laptop recommendation generation...");
     setIsGeneratingRecommendation(true);
-    
+    const picked = selectedGameData.filter(Boolean);
+
     try {
-      const gameNames = selectedGameData.map(game => game.name);
-      const gameRequirements = selectedGameData.map(game => `${game.name}: ${game.requirement}`);
-      
-      console.log("🎮 Selected games:", gameNames);
-      console.log("📋 Game requirements:", gameRequirements);
-      
+      const apiKey = process.env.NEXT_PUBLIC_OPENAI_API_KEY;
+      if (!apiKey) {
+        setLaptopRecommendation(localRecommendation(picked));
+        return;
+      }
+
+      const lines = picked.map((item) => `${item.name}${item.requirement ? `: ${item.requirement}` : ""}`);
+      const audience = mode === "pro" ? "professional software" : mode === "intermediate" ? "games and creative software" : "games";
       const prompt = `
-        Based on the following selected games and their requirements, recommend optimal laptop specifications for gaming:
-        Selected Games: ${gameNames.join(', ')}
-        Game Requirements:
-        ${gameRequirements.join('\n')}
-        Please provide detailed laptop specifications that can handle all these games comfortably.
-        Consider that this is for a laptop, so focus on mobile processors and GPUs. 
-        Ensure the recommendations can handle all selected games with good performance and some future-proofing.
+        Recommend one laptop for this ${audience} workload.
+        Selected titles:
+        ${lines.join("\n")}
+        Use mobile CPU and GPU parts sold in India. Price the range in INR.
+        The machine should run every selected title, with a little headroom.
       `;
 
-      console.log("📝 Sending prompt to OpenAI...");
+      const openai = new OpenAI({
+        baseURL: "https://api.groq.com/openai/v1",
+        apiKey,
+        dangerouslyAllowBrowser: true,
+      });
+      const client = Instructor({ client: openai, mode: "FUNCTIONS" });
       const recommendation = await client.chat.completions.create({
         model: "gemma2-9b-it",
         messages: [
           {
             role: "system",
-            content: "You are a laptop hardware expert specializing in gaming laptops. Provide accurate, practical recommendations based on game requirements."
+            content: "You are a laptop hardware expert. Recommend practical mobile CPU, RAM, storage, and GPU specs, with an INR price range.",
           },
-          {
-            role: "user",
-            content: prompt
-          }
+          { role: "user", content: prompt },
         ],
         response_model: {
           schema: LaptopRecommendationSchema,
-          name: "LaptopRecommendation"
+          name: "LaptopRecommendation",
         },
         max_retries: 2,
-        temperature: 0.1
+        temperature: 0.1,
       });
 
-      console.log("✅ Received recommendation from AI:");
-      setLaptopRecommendation(recommendation);
-      console.log("💾 Recommendation saved to state");
-      
+      setLaptopRecommendation({ ...recommendation, source: "groq" });
     } catch (error) {
-      console.error("❌ Error generating laptop recommendation:", error);
-      const fallbackRecommendation = {
-        cpu: { model: "AMD Ryzen 7 5800H", generation: "5th Gen", cores: 8, base_clock: "3.2 GHz" },
-        ram: { capacity: "16GB", type: "DDR4", speed: "3200MHz" },
-        storage: { type: "NVMe SSD", capacity: "1TB", interface: "PCIe 3.0" },
-        gpu: { model: "RTX 3060", vram: "6GB", performance_tier: "Mid-range" },
-        explanation: "Error occurred while generating AI recommendation. This is a general recommendation...",
-        estimated_price_range: "$1000 - $1500"
-      };
-      setLaptopRecommendation(fallbackRecommendation);
+      console.error("Laptop recommendation failed, using the local tier:", error);
+      setLaptopRecommendation(localRecommendation(picked));
     } finally {
       setIsGeneratingRecommendation(false);
-      console.log("🏁 Recommendation generation complete");
     }
   };
 
@@ -246,6 +266,7 @@ export default function Newbie() {
   if (showGameSelection) {
     return (
       <GameSelection 
+        mode={mode}
         selectedGames={selectedGames}
         selectedGameData={selectedGameData}
         onGameToggle={handleGameToggle}
@@ -295,7 +316,9 @@ export default function Newbie() {
           
           <Card className="mb-6">
             <CardHeader>
-              <CardTitle>Why These Specs?</CardTitle>
+              <CardTitle>
+                {laptopRecommendation.source === "groq" ? "Why these specs (Groq)" : "Why these specs"}
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <p className="text-gray-600 dark:text-gray-300 leading-relaxed">{laptopRecommendation.explanation}</p>
@@ -344,7 +367,7 @@ export default function Newbie() {
     <>
       <div className="h-screen flex flex-col justify-center items-center">
         <h2 className="bg-clip-text text-transparent text-center bg-gradient-to-b from-neutral-900 to-neutral-700 dark:from-neutral-600 dark:to-white text-2xl md:text-4xl lg:text-7xl font-sans py-2 md:py-10 relative z-20 font-bold tracking-tight">
-          Let's start
+          {mode === "pro" ? "Professional setup" : mode === "intermediate" ? "Intermediate setup" : "Let's start"}
         </h2>
         
         <Loader 
